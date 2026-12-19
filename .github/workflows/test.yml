@@ -1,0 +1,50 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  nextcloud:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring
+          coverage: none
+      - run: find lib templates tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: php tests/check.php
+      - run: npm ci && npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Install on a disposable Nextcloud 35
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "NEXTCLOUD_PASSWORD=$password" >> "$GITHUB_ENV"
+          docker run -d --name nc -p 127.0.0.1:8080:80 -e SQLITE_DATABASE=since \
+            -e NEXTCLOUD_ADMIN_USER=admin -e NEXTCLOUD_ADMIN_PASSWORD="$password" \
+            -e NEXTCLOUD_TRUSTED_DOMAINS=127.0.0.1 nextcloud:35-apache
+          curl --retry 40 --retry-delay 3 --retry-all-errors -fsS http://127.0.0.1:8080/status.php
+          mkdir -p build/since
+          cp -R appinfo css img js l10n lib templates COPYING build/since/
+          docker cp build/since nc:/var/www/html/custom_apps/
+          docker exec -u www-data nc php occ app:disable firstrunwizard
+          docker exec -u www-data nc php occ app:enable since
+          docker cp tests nc:/tmp/tests
+          docker exec -u www-data nc php /tmp/tests/integration.php /var/www/html
+          curl -H 'Accept: text/html' -fsSL --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/index.php/apps/since/ -o /dev/null
+      - run: npm run playwright
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:8080
+      - name: Check German mobile layout
+        run: |
+          docker exec -u www-data nc php occ user:setting admin core lang de
+          npm run playwright -- -g 'fits a phone'
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:8080
+          TEST_GERMAN: '1'
