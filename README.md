@@ -6,6 +6,7 @@ custom_apps/since/appinfo/info.xml exists. Run `php occ app:enable since` as
 the web server user. Configure Nextcloud cron for reminders.
 
 Choose Since, Until, Yearly or Last time. The start day is day zero.
+Choose **Display as** in the editor to show total days, months and days, or years, months and days. The dashboard uses the same format. Zero units are omitted.
 Yearly dates clamp February 29 to February 28 in common years.
 Last time records a completion with 15 seconds to undo. Archive before deleting.
 The dashboard widget shows the first five pinned counters.

@@ -4,7 +4,7 @@
     "Anniversary": "Jahrestag",
     "Another tab changed these counters. Reload before saving.": "Die Zähler wurden in einem anderen Tab geändert. Lade die Seite vor dem Speichern neu.",
     "Archive": "Archiv",
-  "Archive counter": "Zähler archivieren",
+    "Archive counter": "Zähler archivieren",
     "Birthday": "Geburtstag",
     "Cancel": "Abbrechen",
     "Check dates, titles and import format. Only countdowns can start in the future.": "Prüfe Datum, Titel und Importformat. Nur Countdowns können in der Zukunft beginnen.",
@@ -72,7 +72,20 @@
       "%n Zähler hinzufügen?",
       "%n Zähler hinzufügen?"
     ],
-    "Milestone for %s on %s": "Meilenstein für %s am %s"
+    "Milestone for %s on %s": "Meilenstein für %s am %s",
+    "Display as": "Anzeige",
+    "Days": "Tage",
+    "Months and days": "Monate und Tage",
+    "Years, months and days": "Jahre, Monate und Tage",
+    "_%n year_::_%n years_": [
+      "%n Jahr",
+      "%n Jahre"
+    ],
+    "_%n month_::_%n months_": [
+      "%n Monat",
+      "%n Monate"
+    ],
+    "{duration} overdue": "{duration} überfällig"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

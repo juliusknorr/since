@@ -22,7 +22,7 @@ $item['history'] = ['2025-03-29'];
 check(Calendar::describe($item, '2025-03-31')['days'] === 2);
 check(Calendar::describe($item, '2025-04-05')['due']);
 Book::validate([$item], '2025-04-05');
-foreach ([[$item,$item], [array_replace($item,['date'=>'2025-02-29'])], [array_replace($item,['history'=>['2026-01-01']])]] as $invalid) {
+foreach ([[array_replace($item,['format'=>'weeks'])], [$item,$item], [array_replace($item,['date'=>'2025-02-29'])], [array_replace($item,['history'=>['2026-01-01']])]] as $invalid) {
 	try {
 		Book::validate($invalid, '2025-04-05');
 		throw new RuntimeException('Invalid input accepted');

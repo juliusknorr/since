@@ -73,6 +73,7 @@ function make(
 ) {
 	return {
 		id: crypto.randomUUID(),
+		format: 'days',
 		icon,
 		title,
 		kind,
@@ -311,7 +312,7 @@ async function upload(e) {
 							}}</NcActionButton>
 						</NcActions>
 					</div>
-					<strong>{{ count(x.stats.days) }}</strong>
+					<strong>{{ count(x.stats, x.format) }}</strong>
 					<p>
 						{{ kinds[x.kind] }} · {{ formatDate(x.history.at(-1) || x.date) }}
 					</p>
@@ -375,6 +376,13 @@ async function upload(e) {
 						</option>
 					</select></label
 				>
+				<label>{{ t('since', 'Display as') }}
+					<select v-model="draft.format">
+						<option value="days">{{ t('since', 'Days') }}</option>
+						<option value="months">{{ t('since', 'Months and days') }}</option>
+						<option value="years">{{ t('since', 'Years, months and days') }}</option>
+					</select>
+				</label>
 				<label
 					>{{ t('since', 'Start or target date')
 					}}<input

@@ -27,6 +27,11 @@ final class Book {
 	}
 
 	public function save(string $uid, int $revision, array $items): bool {
+		foreach ($items as $index => $item) {
+			if (is_array($item) && !array_key_exists('format', $item)) {
+				$items[$index]['format'] = 'days';
+			}
+		}
 		self::validate($items, $this->today($uid));
 		$this->db->beginTransaction();
 		try {
@@ -62,7 +67,8 @@ final class Book {
 		}
 		$seen = [];
 		foreach ($items as $item) {
-			if (!is_array($item) || count($item) !== 12
+			if (!is_array($item) || count($item) !== (array_key_exists('format', $item) ? 13 : 12)
+				|| (array_key_exists('format', $item) && !in_array($item['format'], ['days', 'months', 'years'], true))
 				|| !is_string($item['id'] ?? null) || !preg_match('/^[a-z0-9-]{8,64}$/iD', $item['id']) || isset($seen[$item['id']])
 				|| !in_array($item['kind'] ?? null, ['Since','Until','Yearly','Last time'], true)
 				|| !is_string($item['title'] ?? null) || trim($item['title']) === '' || mb_strlen($item['title']) > 120

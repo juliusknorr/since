@@ -14,7 +14,7 @@ window.OCA.Dashboard.register('since', async (el) => {
 				item.icon,
 				item.title,
 				'·',
-				count(stats[i].days),
+				count(stats[i], item.format),
 				stats[i].next && '→ ' + stats[i].next,
 			]
 				.filter(Boolean)

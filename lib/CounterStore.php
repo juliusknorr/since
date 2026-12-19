@@ -18,6 +18,7 @@ final class CounterStore {
 		$items = [];
 		foreach ($rows as $row) {
 			$items[$row['id']] = [
+				'format' => $row['display_unit'] ?? 'days',
 				'id' => $row['counter_key'], 'title' => $row['title'], 'kind' => $row['kind'],
 				'date' => $row['start_date'], 'history' => [], 'note' => $row['note'],
 				'icon' => $row['icon'], 'color' => $row['color'], 'days' => (int)$row['extra_days'],
@@ -61,6 +62,10 @@ final class CounterStore {
 				'extra_days' => $item['days'], 'pinned' => (int)$item['pinned'],
 				'archived' => (int)$item['archived'], 'reminders' => (int)$item['notify'],
 			];
+			// The 1.0 import runs before the display column exists on some upgrades.
+			if (isset($item['format'])) {
+				$fields['display_unit'] = $item['format'];
+			}
 			$q = $this->db->getQueryBuilder();
 			if ($id === null) {
 				$q->insert('since_counters')->values(array_map(fn ($v) => $q->createNamedParameter($v), $fields))->executeStatement();

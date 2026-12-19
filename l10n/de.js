@@ -71,5 +71,18 @@ OC.L10N.register("since", {
     "%n Zähler hinzufügen?",
     "%n Zähler hinzufügen?"
   ],
-  "Milestone for %s on %s": "Meilenstein für %s am %s"
+  "Milestone for %s on %s": "Meilenstein für %s am %s",
+  "Display as": "Anzeige",
+  "Days": "Tage",
+  "Months and days": "Monate und Tage",
+  "Years, months and days": "Jahre, Monate und Tage",
+  "_%n year_::_%n years_": [
+    "%n Jahr",
+    "%n Jahre"
+  ],
+  "_%n month_::_%n months_": [
+    "%n Monat",
+    "%n Monate"
+  ],
+  "{duration} overdue": "{duration} überfällig"
 }, "nplurals=2; plural=(n != 1);");

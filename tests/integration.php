@@ -5,6 +5,7 @@ require $argv[1] . '/lib/base.php';
 require __DIR__ . '/check.php';
 $book = \OCP\Server::get(\OCA\Since\Book::class);
 $uid = 'since-test-' . bin2hex(random_bytes(6));
+$item['format'] = 'months';
 $item['date'] = $book->today($uid);
 check($book->save($uid, 0, [$item]));
 check(!$book->save($uid, 1 + $book->read($uid)['revision'], []));
