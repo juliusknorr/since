@@ -9,7 +9,7 @@
 	<name>Since</name>
 	<summary>Track days, anniversaries and milestones</summary>
 	<description>Count down to plans, remember important dates and track recurring events.</description>
-	<version>1.2.0</version>
+	<version>1.2.1</version>
 	<licence>agpl</licence>
 	<author>Julius Knorr</author>
 	<namespace>Since</namespace>
