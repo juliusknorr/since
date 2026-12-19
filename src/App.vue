@@ -25,6 +25,24 @@ const formatter = new Intl.DateTimeFormat(getLocale().replaceAll('_', '-'), {
 	dateStyle: 'medium',
 	timeZone: 'UTC',
 })
+const weekday = new Intl.DateTimeFormat(getLocale().replaceAll('_', '-'), {
+	weekday: 'long',
+	month: 'long',
+	day: 'numeric',
+	year: 'numeric',
+	timeZone: 'UTC',
+})
+const number = new Intl.NumberFormat(getLocale().replaceAll('_', '-'))
+function durationTokens(row) {
+	return count(row.stats, row.format)
+		.split(/(\d+)/)
+		.filter(Boolean)
+		.map((text) =>
+			/^\d+$/.test(text)
+				? { value: number.format(Number(text)), numeric: true }
+				: { value: text },
+		)
+}
 const formatDate = (date) => formatter.format(new Date(date))
 const book = ref(null),
 	tab = ref('Today'),
@@ -211,7 +229,7 @@ async function upload(e) {
 		<header>
 			<div>
 				<h2>Since</h2>
-				<p v-if="book">{{ formatDate(book.today) }}</p>
+				<p v-if="book">{{ weekday.format(new Date(book.today)) }}</p>
 			</div>
 			<NcButton v-if="book" variant="primary" @click="edit(make())">{{
 				t('since', 'New counter')
@@ -312,9 +330,24 @@ async function upload(e) {
 							}}</NcActionButton>
 						</NcActions>
 					</div>
-					<strong>{{ count(x.stats, x.format) }}</strong>
+					<strong
+						:class="{ compact: x.format !== 'days' && x.stats.parts.y > 0 }"
+					>
+						<span
+							v-for="(token, index) in durationTokens(x)"
+							:key="index"
+							:class="{ number: token.numeric }"
+							>{{ token.value }}</span
+						>
+					</strong>
 					<p>
-						{{ kinds[x.kind] }} · {{ formatDate(x.history.at(-1) || x.date) }}
+						<template v-if="x.kind === 'Until' && x.stats.next === x.date">{{
+							t('since', 'Time remaining')
+						}}</template>
+						<template v-else
+							>{{ kinds[x.kind] }} ·
+							{{ formatDate(x.history.at(-1) || x.date) }}</template
+						>
 					</p>
 					<p v-if="x.note" class="note">{{ x.note }}</p>
 					<p v-if="tab === 'Statistics'">
@@ -339,15 +372,35 @@ async function upload(e) {
 							}}
 						</p>
 					</details>
-					<footer v-if="x.stats.next || x.kind === 'Last time'">
-						<span v-if="x.stats.next"
-							>{{
-								x.kind === 'Yearly'
-									? t('since', 'Anniversary')
-									: t('since', 'Next milestone')
-							}}
-							· {{ formatDate(x.stats.next) }}</span
-						>
+					<footer
+						v-if="x.stats.next || (tab === 'Today' && x.kind === 'Last time')"
+					>
+						<span v-if="x.stats.next" class="milestone">
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.8"
+								stroke-linecap="round"
+								aria-hidden="true"
+							>
+								<rect x="3" y="5" width="18" height="16" rx="3" />
+								<path d="M7 3v4m10-4v4M3 10h18" />
+							</svg>
+							<template v-if="x.kind === 'Until' && x.stats.next === x.date">{{
+								weekday.format(new Date(x.date))
+							}}</template>
+							<template v-else
+								>{{
+									x.kind === 'Yearly'
+										? t('since', 'Anniversary')
+										: t('since', 'Next milestone')
+								}}
+								· {{ formatDate(x.stats.next) }}</template
+							>
+						</span>
 						<NcButton
 							v-if="tab === 'Today' && x.kind === 'Last time'"
 							@click="reset(x)"
@@ -359,7 +412,13 @@ async function upload(e) {
 		</template>
 		<dialog ref="dialog" :aria-label="t('since', 'Counter editor')">
 			<form v-if="draft" @submit.prevent="submit">
-				<h2>{{ t('since', 'Counter') }}</h2>
+				<h2>
+					{{
+						book.items.some((item) => item.id === draft.id)
+							? t('since', 'Edit counter')
+							: t('since', 'New counter')
+					}}
+				</h2>
 				<label
 					>{{ t('since', 'Title')
 					}}<input
@@ -368,21 +427,28 @@ async function upload(e) {
 						maxlength="120"
 						autofocus
 				/></label>
-				<label
-					>{{ t('since', 'Type')
-					}}<select v-model="draft.kind" :disabled="!!draft.history.length">
-						<option v-for="(label, id) in kinds" :key="id" :value="id">
-							{{ label }}
-						</option>
-					</select></label
-				>
-				<label>{{ t('since', 'Display as') }}
-					<select v-model="draft.format">
-						<option value="days">{{ t('since', 'Days') }}</option>
-						<option value="months">{{ t('since', 'Months and days') }}</option>
-						<option value="years">{{ t('since', 'Years, months and days') }}</option>
-					</select>
-				</label>
+				<div class="fields options">
+					<label
+						>{{ t('since', 'Type')
+						}}<select v-model="draft.kind" :disabled="!!draft.history.length">
+							<option v-for="(label, id) in kinds" :key="id" :value="id">
+								{{ label }}
+							</option>
+						</select></label
+					>
+					<label
+						>{{ t('since', 'Display as') }}
+						<select v-model="draft.format">
+							<option value="days">{{ t('since', 'Days') }}</option>
+							<option value="months">
+								{{ t('since', 'Months and days') }}
+							</option>
+							<option value="years">
+								{{ t('since', 'Years, months and days') }}
+							</option>
+						</select>
+					</label>
+				</div>
 				<label
 					>{{ t('since', 'Start or target date')
 					}}<input
@@ -425,7 +491,7 @@ async function upload(e) {
 						max="36500"
 						required
 				/></label>
-				<label
+				<label class="notify"
 					><input v-model="draft.notify" type="checkbox" />
 					{{ t('since', 'Notify on milestones') }}</label
 				>
@@ -442,7 +508,7 @@ async function upload(e) {
 </template>
 <style scoped>
 main {
-	max-width: 1080px;
+	max-width: 1100px;
 	margin: auto;
 	padding: clamp(14px, 4vw, 48px);
 	overflow-wrap: anywhere;
@@ -480,8 +546,8 @@ nav {
 }
 .cards {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(295px, 100%), 1fr));
-	gap: 16px;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 20px;
 	padding-top: 12px;
 }
 article,
@@ -489,7 +555,7 @@ section,
 dialog {
 	padding: 20px;
 	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius-large, 16px);
+	border-radius: 20px;
 	background: var(--color-main-background);
 	color: var(--color-main-text);
 }
@@ -507,32 +573,79 @@ article {
 	display: flex;
 	flex-direction: column;
 	gap: 5px;
-	background: linear-gradient(
-		135deg,
-		color-mix(in srgb, var(--accent) 6%, transparent),
-		transparent 70%
-	);
+	padding: 22px 24px 16px;
+	border-color: color-mix(in srgb, var(--accent) 15%, var(--color-border));
+	background: radial-gradient(
+			ellipse at top left,
+			color-mix(in srgb, var(--accent) 10%, transparent),
+			transparent 75%
+		),
+		var(--color-main-background);
+	box-shadow: 0 3px 12px rgb(0 0 0 / 3%);
+}
+.heading {
+	gap: 12px;
+}
+.heading h3 {
+	min-width: 0;
 }
 .icon {
 	display: grid;
 	place-items: center;
 	flex: none;
-	width: 40px;
-	height: 40px;
-	font-size: 21px;
-	border-radius: 14px;
-	background: color-mix(in srgb, var(--accent) 14%, transparent);
+	width: 44px;
+	height: 44px;
+	font-size: 23px;
+	border-radius: 15px;
+	background: color-mix(
+		in srgb,
+		var(--accent) 15%,
+		var(--color-main-background)
+	);
 }
 h3 span {
 	color: var(--color-text-maxcontrast);
 	font-size: 13px;
 }
 strong {
-	font-size: 34px;
-	font-weight: 600;
-	line-height: 1.2;
-	margin-top: 18px;
-	letter-spacing: -0.03em;
+	font-size: 20px;
+	font-weight: 500;
+	line-height: 1.15;
+	margin-top: 14px;
+	color: var(--color-text-maxcontrast);
+}
+.number {
+	font-size: 46px;
+	font-weight: 650;
+	letter-spacing: -0.045em;
+	color: var(--color-main-text);
+	font-variant-numeric: tabular-nums;
+}
+strong.compact .number {
+	font-size: 32px;
+}
+strong:not(:has(.number)) {
+	font-size: 32px;
+	color: var(--color-main-text);
+}
+.milestone {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-height: 34px;
+}
+.milestone svg {
+	flex: none;
+}
+summary {
+	cursor: pointer;
+	color: var(--color-main-text);
+}
+details {
+	margin-bottom: 12px;
+}
+details p {
+	padding: 5px 0;
 }
 p,
 footer {
@@ -555,16 +668,20 @@ footer {
 }
 dialog {
 	margin: auto;
-	width: min(420px, 95vw);
+	width: min(510px, 95vw);
+	box-shadow: 0 20px 70px rgb(0 0 0 / 20%);
 	max-height: 90dvh;
 	overflow: auto;
+}
+dialog:not([open]) {
+	display: none;
 }
 dialog::backdrop {
 	background: #10182088;
 }
 form {
 	display: grid;
-	gap: 10px;
+	gap: 12px;
 }
 input:not([type='checkbox'], [type='file']),
 textarea,
@@ -578,5 +695,101 @@ select {
 }
 [role='alert'] {
 	color: var(--color-error-text);
+}
+form h2 {
+	font-size: 22px;
+	margin-bottom: 4px;
+}
+form label {
+	font-size: 14px;
+	font-weight: 500;
+	min-width: 0;
+}
+form input:not([type='checkbox']),
+form textarea,
+form select {
+	margin-top: 4px;
+	border: 1px solid var(--color-border-maxcontrast);
+	border-radius: 9px;
+	min-width: 0;
+	min-height: 38px;
+	font-weight: 400;
+}
+form input:focus,
+form select:focus,
+form textarea:focus {
+	outline: 2px solid var(--color-primary-element);
+	outline-offset: 1px;
+}
+form small {
+	margin-top: -8px;
+	color: var(--color-text-maxcontrast);
+}
+form .notify {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+}
+.notify input {
+	margin: 0;
+	accent-color: var(--color-primary-element);
+	width: 18px;
+	height: 18px;
+}
+form footer {
+	justify-content: flex-end;
+	position: sticky;
+	bottom: -20px;
+	background: var(--color-main-background);
+	padding: 12px 0;
+}
+.options label:last-child {
+	flex: 1.7;
+}
+@media (max-width: 800px) {
+	.cards {
+		grid-template-columns: 1fr;
+		gap: 14px;
+	}
+	article {
+		padding: 16px 18px 12px;
+	}
+	strong {
+		margin-top: 9px;
+		font-size: 17px;
+	}
+	.number {
+		font-size: 38px;
+	}
+	strong.compact .number {
+		font-size: 26px;
+	}
+	header p {
+		font-size: 13px;
+	}
+	header > div:first-child {
+		min-width: 0;
+	}
+	header {
+		gap: 4px;
+	}
+	nav {
+		margin: 16px 0 6px;
+	}
+	dialog {
+		padding: 16px;
+	}
+	form footer {
+		bottom: -16px;
+	}
+}
+@media (max-width: 420px) {
+	.options {
+		display: grid;
+		grid-template-columns: 1fr;
+	}
+	.options select {
+		max-width: 100%;
+	}
 }
 </style>

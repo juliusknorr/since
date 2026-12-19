@@ -44,6 +44,8 @@ OC.L10N.register("since", {
   "Start or target date": "Start- oder Zieldatum",
   "Statistics": "Statistik",
   "The start date counts as day zero.": "Das Startdatum zählt als Tag null.",
+  "Time remaining": "Verbleibende Zeit",
+  "Edit counter": "Zähler bearbeiten",
   "Title": "Titel",
   "Today": "Heute",
   "Trip": "Reise",
