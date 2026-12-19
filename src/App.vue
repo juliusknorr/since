@@ -1,7 +1,8 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
 import { read, write, count } from './api.js'
 
+import NcColorPicker from '@nextcloud/vue/components/NcColorPicker'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
@@ -10,9 +11,12 @@ import {
 	translatePlural as n,
 	getLocale,
 } from '@nextcloud/l10n'
+const NcEmojiPicker = defineAsyncComponent(() =>
+	import('@nextcloud/vue/components/NcEmojiPicker'),
+)
 const tabs = {
 	Today: t('since', 'Today'),
-	Statistics: t('since', 'Statistics'),
+	Upcoming: t('since', 'Upcoming'),
 	Archive: t('since', 'Archive'),
 }
 const kinds = {
@@ -64,6 +68,18 @@ const rows = computed(() =>
 		.filter((x) => x.archived === (tab.value === 'Archive'))
 		.sort((a, b) => Number(b.pinned) - Number(a.pinned)),
 )
+const upcoming = computed(() =>
+	rows.value
+		.filter((x) => x.stats.next)
+		.sort((a, b) => a.stats.next.localeCompare(b.stats.next)),
+)
+function milestoneLabel(x) {
+	if (x.kind === 'Yearly') return t('since', 'Anniversary')
+	if (x.kind === 'Until')
+		return x.stats.next === x.date ? t('since', 'Target date') : t('since', 'Reminder')
+	const days = (Date.parse(x.stats.next) - Date.parse(x.history.at(-1) || x.date)) / 86400000
+	return n('since', '%n day', '%n days', days)
+}
 async function load() {
 	try {
 		book.value = await read()
@@ -227,10 +243,7 @@ async function upload(e) {
 <template>
 	<main>
 		<header>
-			<div>
-				<h2>Since</h2>
-				<p v-if="book">{{ weekday.format(new Date(book.today)) }}</p>
-			</div>
+			<h2>Since</h2>
 			<NcButton v-if="book" variant="primary" @click="edit(make())">{{
 				t('since', 'New counter')
 			}}</NcButton>
@@ -266,7 +279,20 @@ async function upload(e) {
 				{{ t('since', 'Completion recorded') }}
 				<NcButton @click="save(undo)">{{ t('since', 'Undo') }}</NcButton>
 			</div>
-			<section v-if="!rows.length && tab === 'Today'">
+			<template v-if="tab === 'Upcoming'">
+				<p v-if="!upcoming.length">{{ t('since', 'No upcoming milestones') }}</p>
+				<ul v-else class="upcoming">
+					<li v-for="x in upcoming" :key="x.id">
+						<span class="icon" aria-hidden="true">{{ x.icon }}</span>
+						<div>
+							<h3>{{ x.title }}</h3>
+							<p>{{ milestoneLabel(x) }}</p>
+						</div>
+						<time :datetime="x.stats.next">{{ x.stats.due ? t('since', 'Today') : formatDate(x.stats.next) }}</time>
+					</li>
+				</ul>
+			</template>
+			<section v-else-if="!rows.length && tab === 'Today'">
 				<h3>{{ t('since', 'What would you like to remember?') }}</h3>
 				<NcButton
 					v-for="preset in templates"
@@ -275,21 +301,8 @@ async function upload(e) {
 					>{{ preset[0] }} {{ preset[1] }}</NcButton
 				>
 			</section>
-			<p v-else-if="tab === 'Statistics'">
-				{{
-					t(
-						'since',
-						'Active counters: {total} · Completions: {done} · Milestones today: {due}',
-						{
-							total: rows.length,
-							done: rows.reduce((n, x) => n + x.history.length, 0),
-							due: rows.filter((x) => x.stats.due).length,
-						},
-					)
-				}}
-			</p>
 			<p v-else-if="!rows.length">{{ t('since', 'No archived counters') }}</p>
-			<div class="cards">
+			<div v-else class="cards">
 				<article
 					v-for="(x, k) in rows"
 					:key="x.id"
@@ -302,7 +315,6 @@ async function upload(e) {
 							<span v-if="x.pinned" :title="t('since', 'Pinned')">★</span>
 						</h3>
 						<NcActions
-							v-if="tab !== 'Statistics'"
 							:aria-label="t('since', 'Counter actions')"
 						>
 							<NcActionButton @click="edit(book.items[x.i])">{{
@@ -350,10 +362,7 @@ async function upload(e) {
 						>
 					</p>
 					<p v-if="x.note" class="note">{{ x.note }}</p>
-					<p v-if="tab === 'Statistics'">
-						{{ t('since', '{y}y {m}m {d}d', x.stats.parts) }}
-					</p>
-					<details v-if="x.history.length" :open="tab === 'Statistics'">
+					<details v-if="x.history.length">
 						<summary>
 							{{
 								n('since', '%n completion', '%n completions', x.history.length)
@@ -410,8 +419,8 @@ async function upload(e) {
 				</article>
 			</div>
 		</template>
-		<dialog ref="dialog" :aria-label="t('since', 'Counter editor')">
-			<form v-if="draft" @submit.prevent="submit">
+		<dialog id="since-editor" ref="dialog" :aria-label="t('since', 'Counter editor')">
+			<form v-if="draft" :key="draft.id" @submit.prevent="submit">
 				<h2>
 					{{
 						book.items.some((item) => item.id === draft.id)
@@ -419,82 +428,90 @@ async function upload(e) {
 							: t('since', 'New counter')
 					}}
 				</h2>
-				<label
-					>{{ t('since', 'Title')
-					}}<input
-						v-model.trim="draft.title"
-						required
-						maxlength="120"
-						autofocus
-				/></label>
-				<div class="fields options">
+				<div class="editor-body">
 					<label
-						>{{ t('since', 'Type')
-						}}<select v-model="draft.kind" :disabled="!!draft.history.length">
-							<option v-for="(label, id) in kinds" :key="id" :value="id">
-								{{ label }}
-							</option>
-						</select></label
-					>
-					<label
-						>{{ t('since', 'Display as') }}
-						<select v-model="draft.format">
-							<option value="days">{{ t('since', 'Days') }}</option>
-							<option value="months">
-								{{ t('since', 'Months and days') }}
-							</option>
-							<option value="years">
-								{{ t('since', 'Years, months and days') }}
-							</option>
-						</select>
-					</label>
-				</div>
-				<label
-					>{{ t('since', 'Start or target date')
-					}}<input
-						v-model="draft.date"
-						type="date"
-						min="1000-01-01"
-						:max="
-							draft.history[0] ||
-							(draft.kind === 'Until' ? '9999-12-31' : book.today)
-						"
-						required
-				/></label>
-				<small>{{ t('since', 'The start date counts as day zero.') }}</small>
-				<div class="fields">
-					<label
-						>{{ t('since', 'Icon')
-						}}<input v-model="draft.icon" maxlength="16" list="icons" /></label
-					><datalist id="icons">
-						<option v-for="preset in templates" :key="preset[0]">
-							{{ preset[0] }}
-						</option>
-					</datalist>
-					<label
-						>{{ t('since', 'Color') }}<input v-model="draft.color" type="color"
+						>{{ t('since', 'Title')
+						}}<input
+							v-model.trim="draft.title"
+							required
+							maxlength="120"
+							autofocus
 					/></label>
+					<div class="fields options">
+						<label
+							>{{ t('since', 'Type')
+							}}<select v-model="draft.kind" :disabled="!!draft.history.length">
+								<option v-for="(label, id) in kinds" :key="id" :value="id">
+									{{ label }}
+								</option>
+							</select></label
+						>
+						<label
+							>{{ t('since', 'Display as') }}
+							<select v-model="draft.format">
+								<option value="days">{{ t('since', 'Days') }}</option>
+								<option value="months">
+									{{ t('since', 'Months and days') }}
+								</option>
+								<option value="years">
+									{{ t('since', 'Years, months and days') }}
+								</option>
+							</select>
+						</label>
+					</div>
+					<label
+						>{{ t('since', 'Start or target date')
+						}}<input
+							v-model="draft.date"
+							type="date"
+							min="1000-01-01"
+							:max="
+								draft.history[0] ||
+								(draft.kind === 'Until' ? '9999-12-31' : book.today)
+							"
+							required
+					/></label>
+					<small>{{ t('since', 'The start date counts as day zero.') }}</small>
+					<div class="fields appearance">
+						<NcEmojiPicker container="#since-editor" @select="draft.icon = $event">
+							<NcButton type="button">
+								<template #icon><span aria-hidden="true">{{ draft.icon }}</span></template>
+								{{ t('since', 'Icon') }}
+							</NcButton>
+						</NcEmojiPicker>
+						<NcColorPicker v-model="draft.color" container="#since-editor">
+							<NcButton type="button">
+								<template #icon><span class="swatch" :style="{ backgroundColor: draft.color }" /></template>
+								{{ t('since', 'Color') }}
+							</NcButton>
+						</NcColorPicker>
+					</div>
+					<details>
+						<summary>{{ t('since', 'More options') }}</summary>
+						<div class="extra">
+							<label
+								>{{ t('since', 'Note')
+								}}<textarea v-model="draft.note" maxlength="2000" />
+							</label>
+							<label v-if="draft.kind !== 'Yearly'"
+								>{{
+									draft.kind === 'Until'
+										? t('since', 'Days before target')
+										: t('since', 'Extra milestone in days')
+								}}<input
+									v-model.number="draft.days"
+									type="number"
+									min="0"
+									max="36500"
+									required
+							/></label>
+							<label class="notify"
+								><input v-model="draft.notify" type="checkbox" />
+								{{ t('since', 'Notify on milestones') }}</label
+							>
+						</div>
+					</details>
 				</div>
-				<label
-					>{{ t('since', 'Note')
-					}}<textarea v-model="draft.note" maxlength="2000" />
-				</label>
-				<label v-if="draft.kind !== 'Yearly'"
-					>{{
-						draft.kind === 'Until'
-							? t('since', 'Days before target')
-							: t('since', 'Extra milestone in days')
-					}}<input
-						v-model.number="draft.days"
-						type="number"
-						min="0"
-						max="36500"
-						required
-				/></label>
-				<label class="notify"
-					><input v-model="draft.notify" type="checkbox" />
-					{{ t('since', 'Notify on milestones') }}</label
-				>
 				<p v-if="error" role="alert">{{ error }}</p>
 				<footer>
 					<NcButton @click="dialog.close()">{{ t('since', 'Cancel') }}</NcButton
@@ -524,7 +541,7 @@ section,
 	align-items: center;
 	gap: 8px;
 }
-header > div:first-child,
+header > h2,
 .heading h3 {
 	margin: 0 auto 0 0;
 }
@@ -668,10 +685,12 @@ footer {
 }
 dialog {
 	margin: auto;
+	box-sizing: border-box;
 	width: min(510px, 95vw);
+	padding: 0;
 	box-shadow: 0 20px 70px rgb(0 0 0 / 20%);
-	max-height: 90dvh;
-	overflow: auto;
+	max-height: 94dvh;
+	overflow: visible;
 }
 dialog:not([open]) {
 	display: none;
@@ -680,8 +699,27 @@ dialog::backdrop {
 	background: #10182088;
 }
 form {
+	display: flex;
+	flex-direction: column;
+	max-height: calc(94dvh - 2px);
+}
+.editor-body,
+.extra {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 12px;
+}
+.editor-body {
+	overflow: auto;
+	overscroll-behavior: contain;
+	padding: 4px 18px 12px;
+}
+.editor-body details {
+	margin: 0;
+}
+.editor-body summary {
+	line-height: 44px;
+	font-weight: 600;
 }
 input:not([type='checkbox'], [type='file']),
 textarea,
@@ -698,7 +736,7 @@ select {
 }
 form h2 {
 	font-size: 22px;
-	margin-bottom: 4px;
+	padding: 18px 18px 10px;
 }
 form label {
 	font-size: 14px;
@@ -712,8 +750,14 @@ form select {
 	border: 1px solid var(--color-border-maxcontrast);
 	border-radius: 9px;
 	min-width: 0;
-	min-height: 38px;
+	box-sizing: border-box;
+	max-width: 100%;
+	min-height: 44px;
+	font-size: 16px;
 	font-weight: 400;
+}
+form textarea {
+	resize: vertical;
 }
 form input:focus,
 form select:focus,
@@ -737,14 +781,62 @@ form .notify {
 	height: 18px;
 }
 form footer {
+	flex-shrink: 0;
 	justify-content: flex-end;
-	position: sticky;
-	bottom: -20px;
-	background: var(--color-main-background);
-	padding: 12px 0;
+	padding: 12px 18px;
+}
+form > [role='alert'] {
+	padding: 4px 18px;
+}
+form input[type='date']::-webkit-date-and-time-value {
+	text-align: start;
+}
+.appearance {
+	gap: 12px;
+}
+.swatch {
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	border: 1px solid var(--color-border-maxcontrast);
+}
+.upcoming {
+	list-style: none;
+	padding: 0;
+}
+.upcoming li {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 14px 0;
+	border-bottom: 1px solid var(--color-border);
+}
+.upcoming div {
+	min-width: 0;
+}
+.upcoming time {
+	margin-inline-start: auto;
+	white-space: nowrap;
+	font-weight: 600;
 }
 .options label:last-child {
 	flex: 1.7;
+}
+@media (max-width: 600px), (max-height: 700px) {
+	dialog :deep(.v-popper__popper) {
+		position: fixed !important;
+		top: 50% !important;
+		left: 50% !important;
+		transform: translate(-50%, -50%) !important;
+	}
+	dialog :deep(.v-popper__inner) {
+		max-width: 100vw;
+		max-height: 94dvh;
+		overflow: auto;
+	}
+	dialog :deep(.v-popper__arrow-container) {
+		display: none;
+	}
 }
 @media (max-width: 800px) {
 	.cards {
@@ -764,32 +856,11 @@ form footer {
 	strong.compact .number {
 		font-size: 26px;
 	}
-	header p {
-		font-size: 13px;
-	}
-	header > div:first-child {
-		min-width: 0;
-	}
 	header {
 		gap: 4px;
 	}
 	nav {
 		margin: 16px 0 6px;
-	}
-	dialog {
-		padding: 16px;
-	}
-	form footer {
-		bottom: -16px;
-	}
-}
-@media (max-width: 420px) {
-	.options {
-		display: grid;
-		grid-template-columns: 1fr;
-	}
-	.options select {
-		max-width: 100%;
 	}
 }
 </style>

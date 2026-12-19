@@ -58,6 +58,7 @@ test('track a completion, undo it and archive', async ({ page }) => {
 	await expect(card.locator('[title="Pinned"]')).toBeVisible()
 	await action('Edit')
 	await page.getByRole('combobox', { name: 'Display as' }).selectOption('months')
+	await page.locator('dialog summary').click()
 	await page.getByLabel('Note', { exact: true }).fill('Weekly watering')
 	await click('Save')
 	await expect(card.getByText('Weekly watering')).toBeVisible()
@@ -85,4 +86,46 @@ test('fits a phone viewport', async ({ page }) => {
 			.locator('#since')
 			.evaluate((el) => el.scrollWidth <= el.clientWidth),
 	).toBe(true)
+	await expect(page.locator('#since nav button')).toHaveCount(3)
+	await page.locator('#since header button').first().click()
+	const dialog = page.locator('#since dialog')
+	await expect(dialog).toBeVisible()
+	await expect(dialog.locator('.appearance button')).toHaveCount(2)
+	for (const width of [320, 375, 390]) {
+		await page.setViewportSize({ width, height: 640 })
+		for (const element of [dialog, dialog.locator('.editor-body')]) {
+			expect(await element.evaluate((el) =>
+				el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+			)).toBe(true)
+		}
+	}
+	for (const trigger of await dialog.locator('.appearance button').all()) {
+		await trigger.click()
+		const picker = dialog.locator('.v-popper__inner:visible')
+		await expect(picker).toBeInViewport({ ratio: 1 })
+		await dialog.locator('h2').click()
+		await expect(picker).toHaveCount(0)
+	}
+	await dialog.locator('summary').click()
+	await expect(dialog.locator('textarea')).toBeVisible()
+	await expect(dialog.locator('footer')).toBeInViewport({ ratio: 1 })
+	expect(await dialog.locator('.editor-body').evaluate((el) =>
+		el.scrollWidth <= el.clientWidth,
+	)).toBe(true)
+})
+
+test('upcoming milestones use date order and exclude archived and expired counters', async ({ page }) => {
+	const items = ['Later', 'Archived', 'Today', 'Expired'].map((title, i) => ({
+		title, id: String(i), kind: 'Until', date: '2027-01-10', history: [],
+		archived: i === 1, pinned: i === 0, icon: '📅', format: 'days',
+	}))
+	const stats = ['2027-01-10', '2027-01-02', '2027-01-01', null].map((next) => ({
+		next, due: next === '2027-01-01', days: 0, parts: { y: 0, m: 0, d: 0 },
+	}))
+	await page.route('**/apps/since/book', route =>
+		route.fulfill({ json: { today: '2027-01-01', items, stats } }),
+	)
+	await page.reload()
+	await page.locator('#since nav button').nth(1).click()
+	await expect(page.locator('#since .upcoming h3')).toHaveText(['Today', 'Later'])
 })

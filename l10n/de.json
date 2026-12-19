@@ -1,6 +1,5 @@
 {
   "translations": {
-    "Active counters: {total} · Completions: {done} · Milestones today: {due}": "Aktive Zähler: {total} · Erledigt: {done} · Heutige Meilensteine: {due}",
     "Anniversary": "Jahrestag",
     "Another tab changed these counters. Reload before saving.": "Die Zähler wurden in einem anderen Tab geändert. Lade die Seite vor dem Speichern neu.",
     "Archive": "Archiv",
@@ -43,7 +42,11 @@
     "Save failed. Reload to check your changes.": "Speichern fehlgeschlagen. Lade die Seite neu, um deine Änderungen zu prüfen.",
     "Since": "Seit",
     "Start or target date": "Start- oder Zieldatum",
-    "Statistics": "Statistik",
+    "Upcoming": "Demnächst",
+    "No upcoming milestones": "Keine bevorstehenden Meilensteine",
+    "Target date": "Zieldatum",
+    "Reminder": "Erinnerung",
+    "More options": "Weitere Optionen",
     "The start date counts as day zero.": "Das Startdatum zählt als Tag null.",
     "Time remaining": "Verbleibende Zeit",
   "Edit counter": "Zähler bearbeiten",
@@ -57,7 +60,6 @@
     "Water plants": "Pflanzen gießen",
     "What would you like to remember?": "Woran möchtest du dich erinnern?",
     "Yearly": "Jährlich",
-    "{y}y {m}m {d}d": "{y} J. {m} Mon. {d} T.",
     "_%n completion_::_%n completions_": [
       "%n Erledigung",
       "%n Erledigungen"
